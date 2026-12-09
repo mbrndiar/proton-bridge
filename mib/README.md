@@ -41,7 +41,9 @@ Only the windowless core (`bridge`) is built, in a container, with no Qt and no 
         --build-arg REVISION=$(git rev-parse --short=10 HEAD) \
         --output type=local,dest=out .
 
-The build runs `gofmt`, `go vet` and the unit tests of the touched packages before it
+Before a build, `update-proton` has every change since the last reviewed build checked by
+a tool-free model review (gate `review-bridge-fork` in the dotfiles updater security
+suite); a rejected change is not built. The build runs `gofmt`, `go vet` and the unit tests of the touched packages before it
 compiles. The binary needs the same libraries as the official package (libfido2,
 libsecret, libcbor) and uses the same data directory, vault and keychain entry, so the
 official Bridge must not run at the same time. Run it as `bridge --noninteractive`
