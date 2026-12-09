@@ -1,0 +1,4 @@
+.git
+out
+cmd/Desktop-Bridge/deploy
+internal/frontend/bridge-gui
