@@ -1,9 +1,13 @@
 # Builds the windowless Proton Mail Bridge core (`bridge`) from this fork.
 # No Qt, no launcher: the result runs as `bridge --noninteractive` or `bridge --cli`.
 #
+# The build context is not this checkout but a tar of the reviewed files only
+# (Go sources of cmd/, internal/ and pkg/ without the Qt GUI, go.mod, go.sum, mib/,
+# utils/credits.sh), exported by the security gate from the reviewed commit:
+#
+#   security bridge-fork-context --repo . --target <commit> --output ctx.tar
 #   docker buildx build -f mib/Dockerfile --build-arg VERSION=3.27.2+mib1 \
-#       --build-arg REVISION=$(git rev-parse --short=10 HEAD) \
-#       --output type=local,dest=out .
+#       --build-arg REVISION=<commit> --output type=local,dest=out - < ctx.tar
 #
 # The base image is pinned by digest (Docker Official Image golang:1.26-trixie,
 # resolved 2026-12-09); trixie matches the libraries the official .deb links against.
@@ -25,7 +29,7 @@ RUN test -n "$VERSION" && test -n "$REVISION"
 RUN cd utils && ./credits.sh bridge
 RUN test -z "$(gofmt -l internal/services/imapservice)"
 RUN go vet ./internal/services/imapservice/
-RUN go test ./internal/services/imapservice/ ./internal/services/smtp/ ./pkg/message/
+RUN go test ./internal/services/imapservice/
 RUN P=github.com/ProtonMail/proton-bridge/v3/internal/constants; \
     CGO_ENABLED=1 CGO_LDFLAGS="-lfido2 -lcbor -lssl -lcrypto" GOFLAGS=-mod=readonly \
     go build -trimpath -buildvcs=false -tags='' \

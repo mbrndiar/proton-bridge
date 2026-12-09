@@ -36,14 +36,21 @@ Moving to a new upstream release: rebase `mib` onto the new tag, build, test, ta
 
 Only the windowless core (`bridge`) is built, in a container, with no Qt and no launcher:
 
+    security bridge-fork-context --repo . --target <commit> --output ctx.tar
     docker buildx build -f mib/Dockerfile \
-        --build-arg VERSION=3.27.2+mib1 \
-        --build-arg REVISION=$(git rev-parse --short=10 HEAD) \
-        --output type=local,dest=out .
+        --build-arg VERSION=3.27.2+mib1 --build-arg REVISION=<commit> \
+        --output type=local,dest=out - < ctx.tar
 
-Before a build, `update-proton` has every change since the last reviewed build checked by
-a tool-free model review (gate `review-bridge-fork` in the dotfiles updater security
-suite); a rejected change is not built. The build runs `gofmt`, `go vet` and the unit tests of the touched packages before it
+The build never sees this checkout. `update-proton` first passes the candidate through
+the gate `review-bridge-fork` of the dotfiles updater security suite, where two
+independent tool-free model reviewers (different model families) must both approve:
+once the complete source the build gets, and then every change since the last reviewed
+commit. Reviewed commits are recorded in a local ledger outside this repository, so a
+moved tag or rewritten history, here or upstream, stops the build. The build context is
+then exported from the reviewed commit and holds only the reviewed files: Go sources of
+`cmd/`, `internal/` and `pkg/` without the Qt GUI, `go.mod`, `go.sum`, `mib/` and
+`utils/credits.sh`. Go module sources are not reviewed; `go.sum` pins them. The build
+runs `gofmt`, `go vet` and the unit tests of the changed package before it
 compiles. The binary needs the same libraries as the official package (libfido2,
 libsecret, libcbor) and uses the same data directory, vault and keychain entry, so the
 official Bridge must not run at the same time. Run it as `bridge --noninteractive`
