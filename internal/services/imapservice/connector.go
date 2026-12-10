@@ -1037,6 +1037,16 @@ func (s *Connector) createDraftWithParser(ctx context.Context, parser *parser.Pa
 		return proton.Message{}, fmt.Errorf("failed to create draft: %w", err)
 	}
 
+	// mib: diagnostics for draft threading; IDs only, no addresses or subjects.
+	s.log.WithFields(logrus.Fields{
+		"references":   len(references),
+		"parentID":     parentID,
+		"sentParentID": req.ParentID,
+		"action":       req.Action,
+		"draftID":      draft.ID,
+		"conversation": draft.ConversationID,
+	}).Info("Draft created over IMAP")
+
 	for _, att := range parsedMsg.Attachments {
 		disposition := proton.AttachmentDisposition
 		if att.Disposition == "inline" && att.ContentID != "" {
@@ -1064,9 +1074,11 @@ func (s *Connector) getParentID(ctx context.Context, references []string) (strin
 	}
 
 	var (
-		parentID string
-		internal []string
-		external []string
+		parentID   string
+		parentConv string
+		candidates int
+		internal   []string
+		external   []string
 	)
 
 	// Collect all the internal and external references of the message.
@@ -1093,9 +1105,11 @@ func (s *Connector) getParentID(ctx context.Context, references []string) (strin
 			return "", fmt.Errorf("failed to get message metadata: %w", err)
 		}
 
+		candidates += len(metadata)
 		for _, m := range metadata {
 			if !m.IsDraft() {
 				parentID = m.ID
+				parentConv = m.ConversationID
 			}
 		}
 	}
@@ -1113,12 +1127,14 @@ func (s *Connector) getParentID(ctx context.Context, references []string) (strin
 			return "", fmt.Errorf("failed to get message metadata: %w", err)
 		}
 
+		candidates += len(metadata)
 		switch len(metadata) {
 		case 1:
 			// We can only reference messages that have been sent or received. If this message is a draft
 			// it needs to be ignored.
 			if metadata[0].Flags.Has(proton.MessageFlagSent) || metadata[0].Flags.Has(proton.MessageFlagReceived) {
 				parentID = metadata[0].ID
+				parentConv = metadata[0].ConversationID
 			}
 		case 0:
 			// found no parents
@@ -1128,11 +1144,21 @@ func (s *Connector) getParentID(ctx context.Context, references []string) (strin
 			for _, m := range metadata {
 				if m.Flags.Has(proton.MessageFlagSent) {
 					parentID = m.ID
+					parentConv = m.ConversationID
 					break
 				}
 			}
 		}
 	}
+
+	// mib: diagnostics for draft threading; IDs and counts only.
+	s.log.WithFields(logrus.Fields{
+		"internal":           len(internal),
+		"external":           len(external),
+		"candidates":         candidates,
+		"parentID":           parentID,
+		"parentConversation": parentConv,
+	}).Info("Draft parent lookup")
 
 	return parentID, nil
 }

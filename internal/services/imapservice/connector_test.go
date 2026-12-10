@@ -21,6 +21,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/ProtonMail/gluon/imap"
@@ -30,6 +31,7 @@ import (
 	"github.com/ProtonMail/proton-bridge/v3/internal/usertypes"
 	"github.com/ProtonMail/proton-bridge/v3/pkg/message/parser"
 	"github.com/sirupsen/logrus"
+	logrustest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
@@ -516,4 +518,55 @@ func TestCreateDraftWithParser_FallsBackWhenParentIsRefused(t *testing.T) {
 		require.Error(t, err)
 		require.Len(t, api.createdReqs, 1)
 	})
+}
+
+func TestCreateDraftWithParser_LogsThreadingDiagnostics(t *testing.T) {
+	sender := proton.Address{ID: "addr-1", DisplayName: "Me", Email: "me@proton.me"}
+	raw := "From: me@proton.me\r\n" +
+		"To: alice@example.com\r\n" +
+		"Subject: Re: Hello\r\n" +
+		"In-Reply-To: <parent-msg@example.com>\r\n" +
+		"Content-Type: text/plain; charset=utf-8\r\n\r\n" +
+		"Reply body"
+
+	logger, hook := logrustest.NewNullLogger()
+	api := &fakeDraftAPIClient{
+		metadataFn: func(_ context.Context, _ proton.MessageFilter) ([]proton.MessageMetadata, error) {
+			return []proton.MessageMetadata{{ID: "proton-parent-1", ConversationID: "conv-1", Flags: proton.MessageFlagReceived}}, nil
+		},
+	}
+	c := &Connector{
+		addrID:      "addr-1",
+		addressMode: usertypes.AddressModeCombined,
+		client:      api,
+		log:         logrus.NewEntry(logger),
+	}
+
+	p, err := parser.New(bytes.NewReader([]byte(raw)))
+	require.NoError(t, err)
+
+	_, err = c.createDraftWithParser(context.Background(), p, nil, sender)
+	require.NoError(t, err)
+
+	entries := hook.AllEntries()
+	require.Len(t, entries, 2)
+
+	require.Equal(t, "Draft parent lookup", entries[0].Message)
+	require.Equal(t, 0, entries[0].Data["internal"])
+	require.Equal(t, 1, entries[0].Data["external"])
+	require.Equal(t, 1, entries[0].Data["candidates"])
+	require.Equal(t, "proton-parent-1", entries[0].Data["parentID"])
+	require.Equal(t, "conv-1", entries[0].Data["parentConversation"])
+
+	require.Equal(t, "Draft created over IMAP", entries[1].Message)
+	require.Equal(t, 1, entries[1].Data["references"])
+	require.Equal(t, "proton-parent-1", entries[1].Data["sentParentID"])
+	require.Equal(t, proton.ReplyAction, entries[1].Data["action"])
+	require.Equal(t, "new-draft-id", entries[1].Data["draftID"])
+
+	for _, e := range entries {
+		for _, v := range e.Data {
+			require.NotContains(t, fmt.Sprint(v), "@", "diagnostics must not log addresses")
+		}
+	}
 }
