@@ -1044,7 +1044,6 @@ func (s *Connector) createDraftWithParser(ctx context.Context, parser *parser.Pa
 		"sentParentID": req.ParentID,
 		"action":       req.Action,
 		"draftID":      draft.ID,
-		"conversation": draft.ConversationID,
 	}).Info("Draft created over IMAP")
 
 	for _, att := range parsedMsg.Attachments {
@@ -1075,7 +1074,6 @@ func (s *Connector) getParentID(ctx context.Context, references []string) (strin
 
 	var (
 		parentID   string
-		parentConv string
 		candidates int
 		internal   []string
 		external   []string
@@ -1109,7 +1107,6 @@ func (s *Connector) getParentID(ctx context.Context, references []string) (strin
 		for _, m := range metadata {
 			if !m.IsDraft() {
 				parentID = m.ID
-				parentConv = m.ConversationID
 			}
 		}
 	}
@@ -1134,7 +1131,6 @@ func (s *Connector) getParentID(ctx context.Context, references []string) (strin
 			// it needs to be ignored.
 			if metadata[0].Flags.Has(proton.MessageFlagSent) || metadata[0].Flags.Has(proton.MessageFlagReceived) {
 				parentID = metadata[0].ID
-				parentConv = metadata[0].ConversationID
 			}
 		case 0:
 			// found no parents
@@ -1144,7 +1140,6 @@ func (s *Connector) getParentID(ctx context.Context, references []string) (strin
 			for _, m := range metadata {
 				if m.Flags.Has(proton.MessageFlagSent) {
 					parentID = m.ID
-					parentConv = m.ConversationID
 					break
 				}
 			}
@@ -1153,11 +1148,10 @@ func (s *Connector) getParentID(ctx context.Context, references []string) (strin
 
 	// mib: diagnostics for draft threading; IDs and counts only.
 	s.log.WithFields(logrus.Fields{
-		"internal":           len(internal),
-		"external":           len(external),
-		"candidates":         candidates,
-		"parentID":           parentID,
-		"parentConversation": parentConv,
+		"internal":   len(internal),
+		"external":   len(external),
+		"candidates": candidates,
+		"parentID":   parentID,
 	}).Info("Draft parent lookup")
 
 	return parentID, nil

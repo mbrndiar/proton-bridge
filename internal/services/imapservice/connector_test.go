@@ -532,7 +532,7 @@ func TestCreateDraftWithParser_LogsThreadingDiagnostics(t *testing.T) {
 	logger, hook := logrustest.NewNullLogger()
 	api := &fakeDraftAPIClient{
 		metadataFn: func(_ context.Context, _ proton.MessageFilter) ([]proton.MessageMetadata, error) {
-			return []proton.MessageMetadata{{ID: "proton-parent-1", ConversationID: "conv-1", Flags: proton.MessageFlagReceived}}, nil
+			return []proton.MessageMetadata{{ID: "proton-parent-1", Flags: proton.MessageFlagReceived}}, nil
 		},
 	}
 	c := &Connector{
@@ -556,7 +556,6 @@ func TestCreateDraftWithParser_LogsThreadingDiagnostics(t *testing.T) {
 	require.Equal(t, 1, entries[0].Data["external"])
 	require.Equal(t, 1, entries[0].Data["candidates"])
 	require.Equal(t, "proton-parent-1", entries[0].Data["parentID"])
-	require.Equal(t, "conv-1", entries[0].Data["parentConversation"])
 
 	require.Equal(t, "Draft created over IMAP", entries[1].Message)
 	require.Equal(t, 1, entries[1].Data["references"])
