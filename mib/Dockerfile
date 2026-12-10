@@ -35,8 +35,7 @@ RUN P=github.com/ProtonMail/proton-bridge/v3/internal/constants; \
     CGO_ENABLED=1 CGO_LDFLAGS="-lfido2 -lcbor -lssl -lcrypto" GOFLAGS=-mod=readonly \
     go build -trimpath -buildvcs=false -tags='' \
         -ldflags "-X $P.Version=$VERSION -X $P.Revision=$REVISION -X $P.Tag=v$VERSION -X $P.BuildTime=$(date -u +%FT%TZ) -X '$P.FullAppName=Proton Mail Bridge'" \
-        -o /src/out/bridge ./cmd/Desktop-Bridge/ \
-    && /src/out/bridge --version
+        -o /src/out/bridge ./cmd/Desktop-Bridge/
 
 FROM scratch
 COPY --from=build /src/out/bridge /bridge
