@@ -569,3 +569,56 @@ func TestCreateDraftWithParser_LogsThreadingDiagnostics(t *testing.T) {
 		}
 	}
 }
+
+func TestCreateDraftWithParser_DropsExternalIDOnlyForThreadedDrafts(t *testing.T) {
+	sender := proton.Address{ID: "addr-1", DisplayName: "Me", Email: "me@proton.me"}
+	newConnector := func(api *fakeDraftAPIClient) *Connector {
+		return &Connector{
+			addrID:      "addr-1",
+			addressMode: usertypes.AddressModeCombined,
+			client:      api,
+			log:         logrus.WithField("test", "test"),
+		}
+	}
+
+	t.Run("reply with parent has no ExternalID", func(t *testing.T) {
+		api := &fakeDraftAPIClient{
+			metadataFn: func(_ context.Context, _ proton.MessageFilter) ([]proton.MessageMetadata, error) {
+				return []proton.MessageMetadata{{ID: "proton-parent-1", Flags: proton.MessageFlagReceived}}, nil
+			},
+		}
+		raw := "From: me@proton.me\r\n" +
+			"To: alice@example.com\r\n" +
+			"Subject: Re: Hello\r\n" +
+			"Message-ID: <draft-1@proton.me>\r\n" +
+			"In-Reply-To: <parent-msg@example.com>\r\n" +
+			"Content-Type: text/plain; charset=utf-8\r\n\r\n" +
+			"Reply body"
+		p, err := parser.New(bytes.NewReader([]byte(raw)))
+		require.NoError(t, err)
+
+		_, err = newConnector(api).createDraftWithParser(context.Background(), p, nil, sender)
+		require.NoError(t, err)
+		require.Len(t, api.createdReqs, 1)
+		require.Equal(t, "proton-parent-1", api.createdReqs[0].ParentID)
+		require.Empty(t, api.createdReqs[0].Message.ExternalID)
+	})
+
+	t.Run("new draft keeps its ExternalID", func(t *testing.T) {
+		api := &fakeDraftAPIClient{}
+		raw := "From: me@proton.me\r\n" +
+			"To: alice@example.com\r\n" +
+			"Subject: Brand New\r\n" +
+			"Message-ID: <draft-2@proton.me>\r\n" +
+			"Content-Type: text/plain; charset=utf-8\r\n\r\n" +
+			"Hello"
+		p, err := parser.New(bytes.NewReader([]byte(raw)))
+		require.NoError(t, err)
+
+		_, err = newConnector(api).createDraftWithParser(context.Background(), p, nil, sender)
+		require.NoError(t, err)
+		require.Len(t, api.createdReqs, 1)
+		require.Empty(t, api.createdReqs[0].ParentID)
+		require.Equal(t, "draft-2@proton.me", api.createdReqs[0].Message.ExternalID)
+	})
+}

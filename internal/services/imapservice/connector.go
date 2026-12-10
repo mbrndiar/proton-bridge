@@ -1023,6 +1023,12 @@ func (s *Connector) createDraftWithParser(ctx context.Context, parser *parser.Pa
 		Action:   action,
 	}
 
+	if parentID != "" {
+		// mib: the web client sends no ExternalID for reply drafts; with one, the API
+		// was seen to put the draft in a new conversation despite ParentID.
+		req.Message.ExternalID = ""
+	}
+
 	draft, err := s.client.CreateDraft(ctx, addrKR, req)
 	if err != nil && parentID != "" {
 		// A parent the API refuses must not lose the draft: save it unthreaded instead.
