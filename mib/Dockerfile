@@ -30,6 +30,7 @@ RUN cd utils && ./credits.sh bridge
 RUN test -z "$(gofmt -l internal/services/imapservice)"
 RUN go vet ./internal/services/imapservice/
 RUN go test ./internal/services/imapservice/
+RUN mkdir -p /src/out
 RUN P=github.com/ProtonMail/proton-bridge/v3/internal/constants; \
     CGO_ENABLED=1 CGO_LDFLAGS="-lfido2 -lcbor -lssl -lcrypto" GOFLAGS=-mod=readonly \
     go build -trimpath -buildvcs=false -tags='' \
