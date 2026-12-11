@@ -19,6 +19,8 @@ package mibdiag
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -34,9 +36,19 @@ type idPair struct {
 	ConversationID string
 }
 
+// Fingerprint returns a short SHA-256 prefix of id, enough to compare IDs in the log
+// without writing the IDs themselves. Empty stays empty.
+func Fingerprint(id string) string {
+	if id == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(id))
+	return hex.EncodeToString(sum[:6])
+}
+
 // ConversationLogger wraps an API round tripper and logs, for POST /mail/v4/messages
-// (draft creation and metadata lookups), only the message and conversation IDs from
-// the response. Bodies, subjects and addresses are never logged.
+// (draft creation and metadata lookups), only fingerprints of the message and
+// conversation IDs from the response. IDs, bodies, subjects and addresses are never logged.
 type ConversationLogger struct {
 	Next http.RoundTripper
 	Log  *logrus.Entry
@@ -73,15 +85,15 @@ func (t *ConversationLogger) RoundTrip(req *http.Request) (*http.Response, error
 
 	if parsed.Message != nil && parsed.Message.ID != "" {
 		t.Log.WithFields(logrus.Fields{
-			"messageID":      parsed.Message.ID,
-			"conversationID": parsed.Message.ConversationID,
+			"message":      Fingerprint(parsed.Message.ID),
+			"conversation": Fingerprint(parsed.Message.ConversationID),
 		}).Info("mib: created message conversation")
 	}
 	if n := len(parsed.Messages); n > 0 && n <= maxListed {
 		for _, m := range parsed.Messages {
 			t.Log.WithFields(logrus.Fields{
-				"messageID":      m.ID,
-				"conversationID": m.ConversationID,
+				"message":      Fingerprint(m.ID),
+				"conversation": Fingerprint(m.ConversationID),
 			}).Info("mib: looked up message conversation")
 		}
 	}

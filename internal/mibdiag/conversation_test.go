@@ -73,7 +73,7 @@ func TestLogsCreatedDraftConversationAndKeepsBody(t *testing.T) {
 	require.Len(t, hook.AllEntries(), 1)
 	e := hook.LastEntry()
 	require.Equal(t, "mib: created message conversation", e.Message)
-	require.Equal(t, logrus.Fields{"messageID": "m1", "conversationID": "c1"}, e.Data)
+	require.Equal(t, logrus.Fields{"message": Fingerprint("m1"), "conversation": Fingerprint("c1")}, e.Data)
 }
 
 func TestLogsSmallLookupOnlyWithIDs(t *testing.T) {
@@ -81,7 +81,7 @@ func TestLogsSmallLookupOnlyWithIDs(t *testing.T) {
 	_, err, hook := run(t, fakeRT{body: body}, http.MethodPost, "/api/mail/v4/messages")
 	require.NoError(t, err)
 	require.Len(t, hook.AllEntries(), 1)
-	require.Equal(t, logrus.Fields{"messageID": "p1", "conversationID": "c9"}, hook.LastEntry().Data)
+	require.Equal(t, logrus.Fields{"message": Fingerprint("p1"), "conversation": Fingerprint("c9")}, hook.LastEntry().Data)
 }
 
 func TestSkipsLargePagesOtherRequestsAndBadBodies(t *testing.T) {
@@ -125,4 +125,11 @@ func TestNilNextUsesDefaultTransport(t *testing.T) {
 	_, err := rt.RoundTrip(&http.Request{Method: http.MethodGet, URL: &url.URL{Scheme: "mib-none", Path: "/"}, Header: http.Header{}})
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "unsupported protocol scheme")
+}
+
+func TestFingerprint(t *testing.T) {
+	require.Equal(t, "", Fingerprint(""))
+	require.Len(t, Fingerprint("abc"), 12)
+	require.Equal(t, "ba7816bf8f01", Fingerprint("abc"))
+	require.NotEqual(t, Fingerprint("abc"), Fingerprint("abd"))
 }
