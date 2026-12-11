@@ -24,6 +24,7 @@ import (
 	"github.com/ProtonMail/gluon/async"
 	"github.com/ProtonMail/go-proton-api"
 	"github.com/ProtonMail/proton-bridge/v3/internal/constants"
+	"github.com/ProtonMail/proton-bridge/v3/internal/mibdiag"
 	"github.com/sirupsen/logrus"
 )
 
@@ -39,7 +40,7 @@ func defaultAPIOptions(
 		proton.WithHostURL(apiURL),
 		proton.WithAppVersion(constants.AppVersion(version.Original())),
 		proton.WithCookieJar(cookieJar),
-		proton.WithTransport(transport),
+		proton.WithTransport(&mibdiag.ConversationLogger{Next: transport, Log: logrus.WithField("pkg", "mibdiag")}),
 		proton.WithLogger(logrus.WithField("pkg", "gpa/client")),
 		proton.WithPanicHandler(panicHandler),
 	}
